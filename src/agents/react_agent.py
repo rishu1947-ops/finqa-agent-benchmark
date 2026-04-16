@@ -1,10 +1,11 @@
-from langgraph.graph import StateGraph, END
+from langgraph.graph import StateGraph, END, START
 from langgraph.prebuilt import ToolNode
-from langchain_core.messages import HumanMessage, BaseMessage
+from langchain_core.messages import HumanMessage, BaseMessage, SystemMessage
 from pydantic import BaseModel, Field
 from langchain_ollama import ChatOllama
 from typing import TypedDict, Annotated
 import operator
+import pandas as pd
 
 import sys
 sys.path.append(r'C:\Users\rishi\OneDrive\Documents\projects\LLM fine tuning and evaluation')
@@ -12,6 +13,8 @@ sys.path.append(r'C:\Users\rishi\OneDrive\Documents\projects\LLM fine tuning and
 from src.tools.calculator import calculator
 from src.tools.table_lookup import table_lookup
 from src.tools.text_search import text_search
+
+df_train = pd.read_json(r'C:\Users\rishi\OneDrive\Documents\projects\LLM fine tuning and evaluation\data\train.json')
 
 class AgentState(TypedDict):
     messages : Annotated[list[BaseMessage], operator.add]
@@ -37,5 +40,46 @@ Rules:
 
 You have access to: table_lookup, calculator, text_search."""
 
+def llm_node(state: AgentState) -> AgentState:
+    # 1. Get messages from state
+    messages = state['messages']
 
+    # 2. Add system prompt
+    system = SystemMessage(content=SYSTEM_PROMPT)
+
+    # 3. Run llm_tools on messages
+    response = llm_tools.invoke([system] + messages)
+    # 4. Return updated state
+    return {
+        'messages':f"AI: {[response]}"
+    }
+
+def should_continue(state: AgentState) -> str:
+    # Check last message
+    prev_message = state['messages'][-1]
+
+    # If it has tool calls → return "tools"
+    if getattr(prev_message,"tool_calls", None):
+        return "tools"
+
+    # If not → return "end"
+    return END
+
+graph_builder = StateGraph(AgentState)
+tool_node = ToolNode(tools)
+graph_builder.add_node('tools', tool_node)
+
+graph_builder.add_node(START, 'agent')
+graph_builder.add_conditional_edges(
+    'agent',
+    should_continue,
+    {
+        'tools':'tools',
+        END: END
+    }
+)
+
+graph_builder.add_edge('tools','agent')
+
+app = graph_builder.compile()
 
