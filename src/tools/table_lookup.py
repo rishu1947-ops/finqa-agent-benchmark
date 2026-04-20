@@ -1,4 +1,3 @@
-# src/tools/table_lookup.py
 import re
 
 STOPWORDS = {
@@ -10,6 +9,8 @@ STOPWORDS = {
 }
 
 def table_lookup(query: str, table: list) -> str:
+    """Searches the financial table for rows matching the query keywords.
+    Use this to find specific financial metrics and their values."""
     try:
         # Step 1: Clean query — lowercase, remove punctuation, remove stopwords
         cleaned = re.sub(r'[^a-z0-9\s]', '', query.lower())
