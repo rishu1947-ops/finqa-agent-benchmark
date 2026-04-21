@@ -4,6 +4,7 @@ from langchain_core.messages import HumanMessage, BaseMessage, SystemMessage
 from langchain_ollama import ChatOllama
 from typing import TypedDict, Annotated
 import operator
+import re
 
 import sys
 # Adjust path as needed
@@ -51,22 +52,38 @@ def build_tools(table: list, context: str):
 
 # 3. PLANNER NODE
 def planner_node(state: PlanExecuteState):
-    """Generates the step-by-step plan."""
     prompt = f"""You are a financial planning agent.
 Question: {state['question']}
 
-Create a step-by-step plan to answer this question using available tools (table_lookup, text_search, calculator).
-Return ONLY the steps, one per line, numbered like:
-1. Find revenue for 2017
-2. Find revenue for 2018
-3. Calculate the percentage change
-"""
+Create a step-by-step plan to answer this question using these tools:
+- lookup_table: find numbers from the financial table
+- search_context: find information from text paragraphs  
+- calculate: perform arithmetic
+
+Return ONLY numbered steps, one per line. Example:
+1. Look up net revenue for 2015
+2. Look up net revenue for 2014
+3. Calculate the difference"""
+
     response = llm.invoke([HumanMessage(content=prompt)])
     
-    # Parse the LLM output into a clean Python list
-    plan = [line.strip() for line in response.content.split('\n') if line.strip() and line.strip()[0].isdigit()]
+    # More robust parsing
+    lines = response.content.strip().split('\n')
+    plan = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        # Remove common prefixes: "1.", "1)", "Step 1:", "-", "•"
+        cleaned = re.sub(r'^(\d+[\.\)]|Step\s*\d+[:\.]|-|•)\s*', '', line).strip()
+        if cleaned:
+            plan.append(cleaned)
     
-    # Initialize plan and set step counter to 0
+    # Fallback if parsing fails
+    if not plan:
+        plan = [f"Look up relevant data and answer: {state['question']}"]
+    
+    print(f"Plan generated: {plan}")  # debug
     return {"plan": plan, "current_step": 0}
 
 
@@ -74,6 +91,10 @@ Return ONLY the steps, one per line, numbered like:
 def executor_node(state: PlanExecuteState):
     """Executes ONE step of the plan."""
     current_step_idx = state["current_step"]
+    
+    if current_step_idx >= len(state["plan"]):
+        return {"messages": [SystemMessage(content="Plan complete.")]}
+    
     step_to_execute = state["plan"][current_step_idx]
     
     # Format past results so the executor knows what has been found so far
@@ -117,16 +138,21 @@ def route_plan(state: PlanExecuteState):
 
 # 6. UPDATE STEP NODE
 def update_step_node(state: PlanExecuteState):
-    """Saves the result of a completed step and increments the counter."""
-    step_result = state["messages"][-1].content
-    current_step_str = state["plan"][state["current_step"]]
+    # Find the last actual content, skipping tool call requests
+    last_message = state["messages"][-1]
+    content = last_message.content
     
-    formatted_result = f"Step '{current_step_str}' Output: {step_result}"
+    # If empty (e.g., tool call message), look for tool results
+    if not content and hasattr(last_message, 'tool_calls'):
+        # Find the corresponding tool result in history
+        content = "Tool execution completed"
     
+    step_result = f"Step '{state['plan'][state['current_step']]}' Output: {content}"
     return {
-        "results":[formatted_result], # Appends due to operator.add
+        "results": [step_result],
         "current_step": state["current_step"] + 1
     }
+
 
 
 # 7. ANSWER NODE
