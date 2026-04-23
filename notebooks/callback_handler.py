@@ -18,8 +18,8 @@ df_test = pd.read_json(
 
 # 1. Set Langfuse credentials
 
-os.environ["LANGFUSE_PUBLIC_KEY"] = "pk-lf-16ecbfca-1920-49c2-9645-dcd27a65ad2e" # Paste yours here
-os.environ["LANGFUSE_SECRET_KEY"] = "sk-lf-b492ee8a-4ebf-41aa-993a-05180ad73176" # Paste yours here
+os.environ["LANGFUSE_PUBLIC_KEY"] = "" # Paste yours here
+os.environ["LANGFUSE_SECRET_KEY"] = "" # Paste yours here
 os.environ["LANGFUSE_HOST"] = "https://cloud.langfuse.com" # or us.cloud.langfuse.com
 
 # 2. Initialize client (optional but recommended)
