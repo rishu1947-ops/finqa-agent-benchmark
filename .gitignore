@@ -1,1 +1,6 @@
+__pycache__/
+*.pyc
+.env
+.ipynb_checkpoints/
 finqa_env/
+.venv/
